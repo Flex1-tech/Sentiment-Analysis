@@ -1,0 +1,62 @@
+name: CI/CD NLP Pipeline
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+permissions:
+  contents: read
+
+jobs:
+  nlp-pipeline:
+    name: Build, Test, Train & Deploy Best Model
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 1. Checkout repository
+        uses: actions/checkout@v4
+
+      - name: 2. Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: "pip"
+
+      - name: 3. Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          python -m nltk.downloader wordnet omw-1.4 stopwords
+
+      - name: 4. Run Notebook 1 export script (sentiment_analysis.py)
+        run: |
+          python sentiment_analysis.py
+
+      - name: 5. Run Notebook 2 export script (sentiment_analysis_2.py)
+        run: |
+          python sentiment_analysis_2.py
+
+      - name: 6. Run automated tests (lemmatization, NaN handling, model inference)
+        run: |
+          pytest test_pipeline.py -v
+
+      - name: 7. Upload Best Model and Metrics Report
+        uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: best-model-and-metrics
+          path: |
+            best_model.joblib
+            best_model_config.json
+            model_comparison_report.json
+          retention-days: 14
+
+      - name: 8. Upload Diagnostic Logs (Always Uploaded)
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pipeline-logs
+          path: pipeline.log
+          retention-days: 14

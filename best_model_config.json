@@ -1,0 +1,116 @@
+{
+  "best_model": {
+    "name": "LogisticRegression",
+    "type": "sklearn.linear_model._logistic.LogisticRegression",
+    "hyperparameters": {
+      "C": 1.0,
+      "class_weight": null,
+      "dual": false,
+      "fit_intercept": true,
+      "intercept_scaling": 1,
+      "l1_ratio": null,
+      "max_iter": 1000,
+      "multi_class": "deprecated",
+      "n_jobs": null,
+      "penalty": "l2",
+      "random_state": 42,
+      "solver": "lbfgs",
+      "tol": 0.0001,
+      "verbose": 0,
+      "warm_start": false
+    }
+  },
+  "preprocessing": {
+    "vectorizer": "TfidfVectorizer",
+    "vectorizer_params": {
+      "analyzer": "word",
+      "binary": false,
+      "decode_error": "strict",
+      "dtype": "<class 'numpy.float64'>",
+      "encoding": "utf-8",
+      "input": "content",
+      "lowercase": true,
+      "max_df": 1.0,
+      "max_features": 50000,
+      "min_df": 2,
+      "ngram_range": [
+        1,
+        2
+      ],
+      "norm": "l2",
+      "preprocessor": null,
+      "smooth_idf": true,
+      "stop_words": null,
+      "strip_accents": null,
+      "sublinear_tf": true,
+      "token_pattern": "(?u)\\b\\w\\w+\\b",
+      "tokenizer": null,
+      "use_idf": true,
+      "vocabulary": null
+    },
+    "lemmatization": true,
+    "lemmatization_method": "WordNetLemmatizer (NLTK) with morphological fast cache",
+    "missing_text_value": "",
+    "text_cleaning": [
+      "normalize_backticks",
+      "mask_censored_words",
+      "expand_contractions",
+      "remove_special_characters_and_numbers",
+      "lemmatization"
+    ]
+  },
+  "selection": {
+    "primary_metric": "f1_macro",
+    "best_score": 0.8191,
+    "justification": "logistic_regression l'emporte avec un F1-macro de 0.8191 contre 0.8163"
+  },
+  "metrics": {
+    "accuracy": 0.8188,
+    "precision_macro": 0.8278,
+    "recall_macro": 0.814,
+    "f1_macro": 0.8191,
+    "f1_weighted": 0.8193
+  },
+  "comparative_results": {
+    "logistic_regression": {
+      "model_class": "LogisticRegression",
+      "accuracy": 0.8188,
+      "precision_macro": 0.8278,
+      "recall_macro": 0.814,
+      "f1_macro": 0.8191,
+      "f1_weighted": 0.8193,
+      "train_time_sec": 0.51
+    },
+    "svm": {
+      "model_class": "LinearSVC",
+      "accuracy": 0.8155,
+      "precision_macro": 0.8195,
+      "recall_macro": 0.8142,
+      "f1_macro": 0.8163,
+      "f1_weighted": 0.816,
+      "train_time_sec": 0.85
+    }
+  },
+  "data_and_reproducibility": {
+    "dataset": "train.csv",
+    "target_column": "sentiment",
+    "test_size": 0.2,
+    "random_state": 42,
+    "stratified": true,
+    "train_samples": 21984,
+    "test_samples": 5496,
+    "vocabulary_size": 10152
+  },
+  "environment": {
+    "python_version": "3.10.11",
+    "scikit_learn_version": "1.7.2",
+    "nltk_version": "3.10.4",
+    "pandas_version": "2.3.3",
+    "joblib_version": "1.5.3"
+  },
+  "training_metadata": {
+    "trained_at_utc": "2026-10-25T16:02:13.361195+00:00",
+    "exported_artifact": "best_model.joblib"
+  },
+  "artifact": "best_model.joblib"
+}
