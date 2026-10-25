@@ -155,7 +155,9 @@ jobs:
           name: optuna-search-results
           path: |
             results_optuna_search.json
+            results_optuna_partial.json
             optuna_study.csv
+          if-no-files-found: ignore
           retention-days: 7
 
       - name: Upload Optuna Logs
@@ -227,6 +229,8 @@ jobs:
             best_model_config.json
             model_search_comparison.csv
             model_search_results.json
+            incomplete_searches_report.json
+          if-no-files-found: ignore
           retention-days: 14
 
       - name: Upload Compare & Select Logs

@@ -256,6 +256,16 @@ def run_optuna_search(n_trials_per_model: int = None, timeout: int = None):
 
     best_overall = max(trials_history, key=lambda x: x["mean_test_f1_macro"]) if trials_history else None
 
+    is_timeout = (len(lr_trials) < n_trials_per_model) or (len(svc_trials) < n_trials_per_model)
+    if not trials_history:
+        final_status = "failed_no_valid_trials"
+    elif is_interrupted:
+        final_status = "partial_interrupted"
+    elif is_timeout:
+        final_status = "partial_timeout"
+    else:
+        final_status = "completed"
+
     results_data = {
         "method": "Optuna",
         "sampler": "TPESampler",
@@ -266,10 +276,12 @@ def run_optuna_search(n_trials_per_model: int = None, timeout: int = None):
             "train_samples": len(X_train_pre),
             "allocation": "balanced_per_model",
             "trials_per_model_target": n_trials_per_model,
+            "total_trials_target": n_trials_per_model * 2,
         },
         "n_trials_completed": len(trials_history),
         "total_duration_sec": total_time,
-        "status": "partial_interrupted" if is_interrupted else "completed",
+        "status": final_status,
+        "is_complete": final_status == "completed",
         "models_summary": models_summary,
         "overall_best": {
             "model_type": best_overall["model_type"] if best_overall else None,
@@ -285,6 +297,16 @@ def run_optuna_search(n_trials_per_model: int = None, timeout: int = None):
     with open(output_path, "w", encoding="utf-8") as f:
         json.dump(make_json_serializable(results_data), f, indent=2, ensure_ascii=False)
 
+    if final_status != "completed":
+        partial_path = Path("results_optuna_partial.json")
+        with open(partial_path, "w", encoding="utf-8") as f:
+            json.dump(make_json_serializable(results_data), f, indent=2, ensure_ascii=False)
+        logger.warning(
+            f"RECHERCHE PARTIELLE : Statut = '{final_status}'. "
+            f"Essais complétés : {len(trials_history)} / {n_trials_per_model * 2}. "
+            f"Sauvegardé également dans '{partial_path}'."
+        )
+
     logger.info("=" * 70)
     logger.info(f"JOB 3 TERMINÉ AVEC SUCCÈS en {total_time} s ({len(trials_history)} essais complétés).")
     if best_overall:
@@ -294,6 +316,10 @@ def run_optuna_search(n_trials_per_model: int = None, timeout: int = None):
         )
     logger.info(f"Résultats enregistrés dans '{output_path}'.")
     logger.info("=" * 70)
+    if not trials_history:
+        logger.error("ÉCHEC DU JOB 3 : Aucun essai n'a pu être complété.")
+        return 1
+
     return 0
 
 

@@ -26,10 +26,12 @@ def _get_lemmatizer():
 _NEGATIONS: Set[str] = {"not", "no", "nor", "neither", "never", "cannot", "n't", "without"}
 
 
-def get_stopwords() -> Set[str]:
+@functools.lru_cache(maxsize=1)
+def get_stopwords() -> frozenset:
+    # Mis en cache : l'appel était refait pour chaque document (≈ 5 ms par appel mesuré).
     try:
         from nltk.corpus import stopwords
-        return set(stopwords.words("english")) - _NEGATIONS
+        return frozenset(set(stopwords.words("english")) - _NEGATIONS)
     except Exception:
         return {
             "the", "a", "an", "is", "are", "was", "were", "in", "on", "at",

@@ -107,7 +107,7 @@ def test_search_results_files_and_contents():
         with open(path, "r", encoding="utf-8") as f:
             data = json.load(f)
             assert "method" in data
-            assert data["status"] in ("completed", "partial_interrupted")
+            assert data["status"] in ("completed", "partial_interrupted", "partial_timeout")
             assert "overall_best" in data
             best = data["overall_best"]
             assert 0.0 <= best["best_f1_macro"] <= 1.0
@@ -135,7 +135,8 @@ def test_model_search_comparison_and_ranking():
     if cfg_path.exists():
         with open(cfg_path, "r", encoding="utf-8") as f:
             cfg = json.load(f)
-        top_row = df.iloc[0]
+        eligible_df = df[df["Eligible_Production"] == True] if "Eligible_Production" in df.columns else df
+        top_row = eligible_df.iloc[0] if not eligible_df.empty else df.iloc[0]
         assert cfg["winning_method"] == top_row["Methode"]
         assert cfg["best_model"]["name"] == top_row["Modele"]
 

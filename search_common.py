@@ -11,6 +11,7 @@ import json
 import logging
 import platform
 import sys
+import time
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 import numpy as np
@@ -98,6 +99,16 @@ def load_dataset_and_split(
 
     df = df[df["selected_text"].str.strip() != ""].copy()
     df = df.dropna(subset=["sentiment"]).copy()
+    df["sentiment"] = df["sentiment"].astype(str).str.strip().str.lower()
+    valid_classes = {"positive", "negative", "neutral"}
+    invalid_mask = ~df["sentiment"].isin(valid_classes)
+    n_invalid = int(invalid_mask.sum())
+    if n_invalid > 0:
+        if logger:
+            logger.warning(f"Élimination de {n_invalid} lignes avec label de sentiment invalide.")
+        df = df[~invalid_mask].copy()
+
+    n_duplicates = int(df.duplicated(subset=["selected_text", "sentiment"]).sum())
 
     X_raw = df["selected_text"].tolist()
     y = df["sentiment"].tolist()
@@ -113,8 +124,12 @@ def load_dataset_and_split(
         logger.info(f"Partition stratifiée : Train={len(X_train_raw)}, Test={len(X_test_raw)}")
         logger.info("Prétraitement NLP et lemmatisation des données Train et Test...")
 
+    t_pre = time.perf_counter()
     X_train_pre = [preprocess_nlp(t) for t in X_train_raw]
     X_test_pre = [preprocess_nlp(t) for t in X_test_raw]
+    preprocessing_duration_sec = round(time.perf_counter() - t_pre, 2)
+    if logger:
+        logger.info(f"Prétraitement NLP terminé en {preprocessing_duration_sec} s.")
 
     # 4. Plis de validation croisée identiques pour tous les modèles
     cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=random_state)
@@ -124,6 +139,8 @@ def load_dataset_and_split(
         "initial_rows": initial_rows,
         "initial_cols": initial_cols,
         "clean_rows": len(df),
+        "duplicate_samples": n_duplicates,
+        "invalid_labels_removed": n_invalid,
         "train_samples": len(X_train_raw),
         "test_samples": len(X_test_raw),
         "classes": sorted(list(set(y))),

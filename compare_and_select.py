@@ -194,14 +194,39 @@ def run_comparison_and_selection():
         logger.error("Aucun candidat valide n'a pu être extrait des fichiers de résultats.")
         return 1
 
+    # Validation stricte de chaque candidat
+    validated_candidates = []
+    discarded_candidates = []
+    incomplete_searches = []
+
+    for c in candidates:
+        is_valid = (
+            isinstance(c["cv_f1_macro_mean"], (int, float))
+            and 0.0 < c["cv_f1_macro_mean"] <= 1.0
+            and isinstance(c["best_params"], dict)
+            and len(c["best_params"]) > 0
+            and len(c["split_scores"]) == 5
+        )
+        if not is_valid:
+            discarded_candidates.append(c)
+            logger.warning(f"Candidat rejeté (critères de validité non remplis) : {c['method']} / {c['model_type']}")
+            continue
+
+        validated_candidates.append(c)
+        if c["status"] != "completed":
+            incomplete_searches.append(c)
+
+    if not validated_candidates:
+        logger.error("Aucun candidat n'a passé les critères stricts de validation.")
+        return 1
+
     # 3. Classement objectif selon le F1-macro de validation
-    # Critère principal : F1-macro décroissant. En cas d'égalité (<= 1e-4) : écart-type le plus faible (meilleure stabilité)
     def ranking_key(c):
         return (round(c["cv_f1_macro_mean"], 4), -round(c["cv_f1_macro_std"], 4))
 
-    candidates.sort(key=ranking_key, reverse=True)
+    validated_candidates.sort(key=ranking_key, reverse=True)
 
-    # Export en CSV
+    # Export en CSV du classement global (inclut tous les candidats validés)
     df_comparison = pd.DataFrame([
         {
             "Rang": rank + 1,
@@ -212,28 +237,49 @@ def run_comparison_and_selection():
             "Configurations_Evaluees": c["configurations_evaluated"],
             "Duree_Recherche_Sec": c["search_duration_sec"],
             "Statut": c["status"],
+            "Eligible_Production": c["status"] == "completed",
         }
-        for rank, c in enumerate(candidates)
+        for rank, c in enumerate(validated_candidates)
     ])
 
     csv_comparison_path = Path("model_search_comparison.csv")
     df_comparison.to_csv(csv_comparison_path, index=False, encoding="utf-8")
     logger.info(f"Tableau comparatif exporté dans '{csv_comparison_path}'.")
 
+    # Si des recherches partielles/incomplètes existent, les archiver dans un fichier dédié
+    if incomplete_searches:
+        incomplete_path = Path("incomplete_searches_report.json")
+        with open(incomplete_path, "w", encoding="utf-8") as f:
+            json.dump(make_json_serializable({
+                "incomplete_count": len(incomplete_searches),
+                "policy": "Les recherches incomplètes sont consignées pour traçabilité mais écartées de la sélection prioritaire.",
+                "searches": incomplete_searches,
+            }), f, indent=2, ensure_ascii=False)
+        logger.warning(f"Rapport sur les recherches incomplètes exporté dans '{incomplete_path}'.")
+
     # Affichage du classement dans les logs
     logger.info("=" * 70)
-    logger.info("CLASSEMENT FINAL DES MÉTHODES ET MODÈLES (Validation CV 5-folds)")
+    logger.info("CLASSEMENT DES MÉTHODES ET MODÈLES (Validation CV 5-folds)")
     logger.info("=" * 70)
     for row in df_comparison.itertuples():
         logger.info(
             f"Rang #{row.Rang} | {row.Methode:18s} | {row.Modele:18s} | "
             f"F1-macro: {row.CV_F1_Macro_Moyen:.4f} (+/- {row.CV_F1_Macro_EcartType:.4f}) | "
-            f"Configs: {row.Configurations_Evaluees} | Durée: {row.Duree_Recherche_Sec:.1f}s"
+            f"Configs: {row.Configurations_Evaluees} | Statut: {row.Statut} | Eligible: {row.Eligible_Production}"
         )
 
-    # 4. Sélection du modèle gagnant
-    winner = candidates[0]
-    runner_up = candidates[1] if len(candidates) > 1 else None
+    # 4. Politique de sélection du modèle gagnant
+    # Règle stricte : Le modèle retenu pour la production DOIT provenir d'une recherche entièrement terminée ('completed')
+    completed_candidates = [c for c in validated_candidates if c["status"] == "completed"]
+    if not completed_candidates:
+        logger.error(
+            "ERREUR CRITIQUE : Aucun candidat issu d'une recherche complète ('completed') n'est disponible. "
+            "Le pipeline refuse formellement de sélectionner un modèle issu d'une recherche incomplète ou interrompue pour la production."
+        )
+        return 1
+
+    winner = completed_candidates[0]
+    runner_up = completed_candidates[1] if len(completed_candidates) > 1 else None
 
     if runner_up and abs(winner["cv_f1_macro_mean"] - runner_up["cv_f1_macro_mean"]) < 1e-4:
         decision_reason = (
@@ -244,7 +290,7 @@ def run_comparison_and_selection():
     else:
         decision_reason = (
             f"Meilleur F1-macro moyen en validation croisée à 5 plis : {winner['cv_f1_macro_mean']:.4f} "
-            f"obtenu par {winner['method']} ({winner['model_type']})."
+            f"obtenu par {winner['method']} ({winner['model_type']}) [Statut: {winner['status']}]."
         )
 
     logger.info("=" * 70)
