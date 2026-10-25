@@ -8,6 +8,10 @@ htmlcov/
 
 # Logs d'exécution locaux
 pipeline.log
+grid_search.log
+random_search.log
+optuna_search.log
+compare_and_select.log
 logs/
 
 # Jupyter Notebook checkpoints

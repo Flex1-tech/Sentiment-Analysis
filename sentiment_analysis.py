@@ -15,6 +15,14 @@ import pandas as pd
 
 from preprocessing import clean_text_pipeline, expand_contractions
 
+# Configuration de l'encodage UTF-8 pour la console sous Windows
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 # Configuration du logging vers console et pipeline.log
 logging.basicConfig(
     level=logging.INFO,
@@ -60,4 +68,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as exc:
+        logger.exception(f"Erreur critique dans sentiment_analysis.py : {exc}")
+        sys.exit(1)

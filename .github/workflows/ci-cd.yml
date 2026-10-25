@@ -1,62 +1,238 @@
-name: CI/CD NLP Pipeline
+name: CI/CD NLP Hyperparameter Search & Selection Pipeline
 
 on:
   push:
     branches: [ main, master ]
   pull_request:
     branches: [ main, master ]
+  workflow_dispatch:
+    inputs:
+      random_search_iter:
+        description: "Nombre de configurations par modèle pour RandomizedSearchCV"
+        required: false
+        default: "50"
+        type: string
+      optuna_trials:
+        description: "Nombre total d'essais pour Optuna TPESampler (répartis 50/50)"
+        required: false
+        default: "100"
+        type: string
+      optuna_timeout:
+        description: "Temps limite (secondes) pour Optuna"
+        required: false
+        default: "900"
+        type: string
 
 permissions:
   contents: read
 
 jobs:
-  nlp-pipeline:
-    name: Build, Test, Train & Deploy Best Model
+  # =========================================================================
+  # JOB 1 : GridSearchCV (Exécution en parallèle)
+  # =========================================================================
+  grid-search:
+    name: 1. GridSearchCV Exploration
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
-      - name: 1. Checkout repository
+      - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: 2. Set up Python
+      - name: Set up Python 3.10
         uses: actions/setup-python@v5
         with:
           python-version: "3.10"
           cache: "pip"
 
-      - name: 3. Install dependencies
+      - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           python -m nltk.downloader wordnet omw-1.4 stopwords
 
-      - name: 4. Run Notebook 1 export script (sentiment_analysis.py)
+      - name: Run GridSearchCV
         run: |
-          python sentiment_analysis.py
+          python search_grid.py
 
-      - name: 5. Run Notebook 2 export script (sentiment_analysis_2.py)
-        run: |
-          python sentiment_analysis_2.py
-
-      - name: 6. Run automated tests (lemmatization, NaN handling, model inference)
-        run: |
-          pytest test_pipeline.py -v
-
-      - name: 7. Upload Best Model and Metrics Report
+      - name: Upload GridSearchCV Results
         uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: best-model-and-metrics
-          path: |
-            best_model.joblib
-            best_model_config.json
-            model_comparison_report.json
-          retention-days: 14
+          name: grid-search-results
+          path: results_grid_search.json
+          retention-days: 7
 
-      - name: 8. Upload Diagnostic Logs (Always Uploaded)
+      - name: Upload GridSearchCV Logs
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pipeline-logs
-          path: pipeline.log
+          name: grid-search-logs
+          path: grid_search.log
+          retention-days: 7
+
+  # =========================================================================
+  # JOB 2 : RandomizedSearchCV (Exécution en parallèle)
+  # =========================================================================
+  random-search:
+    name: 2. RandomizedSearchCV Exploration
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          python -m nltk.downloader wordnet omw-1.4 stopwords
+
+      - name: Run RandomizedSearchCV
+        env:
+          RANDOM_SEARCH_ITER: ${{ github.event.inputs.random_search_iter || '50' }}
+        run: |
+          python search_random.py
+
+      - name: Upload RandomizedSearchCV Results
+        uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: random-search-results
+          path: results_random_search.json
+          retention-days: 7
+
+      - name: Upload RandomizedSearchCV Logs
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: random-search-logs
+          path: random_search.log
+          retention-days: 7
+
+  # =========================================================================
+  # JOB 3 : Optuna TPESampler (Exécution en parallèle)
+  # =========================================================================
+  optuna-search:
+    name: 3. Optuna Bayesian Exploration
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          python -m nltk.downloader wordnet omw-1.4 stopwords
+
+      - name: Run Optuna Optimization
+        env:
+          OPTUNA_TRIALS: ${{ github.event.inputs.optuna_trials || '100' }}
+          OPTUNA_TIMEOUT: ${{ github.event.inputs.optuna_timeout || '900' }}
+        run: |
+          python search_optuna.py
+
+      - name: Upload Optuna Results & Study CSV
+        uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: optuna-search-results
+          path: |
+            results_optuna_search.json
+            optuna_study.csv
+          retention-days: 7
+
+      - name: Upload Optuna Logs
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: optuna-search-logs
+          path: optuna_search.log
+          retention-days: 7
+
+  # =========================================================================
+  # JOB 4 : Comparaison, Sélection, Entraînement Final & Déploiement
+  # =========================================================================
+  compare-and-select:
+    name: 4. Compare, Select, Train Final Model & Deploy
+    needs: [grid-search, random-search, optuna-search]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          python -m nltk.downloader wordnet omw-1.4 stopwords
+
+      - name: Download GridSearchCV Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: grid-search-results
+          path: .
+
+      - name: Download RandomizedSearchCV Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: random-search-results
+          path: .
+
+      - name: Download Optuna Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: optuna-search-results
+          path: .
+
+      - name: Run Compare & Select (Final Model Training & Evaluation)
+        run: |
+          python compare_and_select.py
+
+      - name: Run Test Suite
+        run: |
+          pytest test_pipeline.py -v
+
+      - name: Upload Production Model and Search Reports
+        uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: final-production-model-and-reports
+          path: |
+            best_model.joblib
+            best_model_config.json
+            model_search_comparison.csv
+            model_search_results.json
+          retention-days: 14
+
+      - name: Upload Compare & Select Logs
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: compare-and-select-logs
+          path: compare_and_select.log
           retention-days: 14
